@@ -3278,14 +3278,19 @@ EDITS is an vector of (:path PATH :old_str OLD-STR :new_str NEW-STR) triples."
     (gptel-agent--confirm-overlay from (point) t)))
 
 (defvar-local amsha/gptel-agent--file-dir-sources-always-allowed-to-edit nil
-  "Files and directories that may be edited without confirmation.")
+  "Files and directories that may be edited without confirmation.
+Relative entries use the project root, or `default-directory' outside a project.")
 
 (defun amsha/gptel-agent--file-dir-edit-confirm (edits)
   "Return nil if every file in EDITS is allowed."
   (and edits
-       (let ((allowed
-              (mapcar #'expand-file-name
-                      amsha/gptel-agent--file-dir-sources-always-allowed-to-edit)))
+       (let* ((base-directory (if-let* ((project (project-current)))
+                                  (project-root project)
+                                default-directory))
+              (allowed
+               (mapcar (lambda (path)
+                         (expand-file-name path base-directory))
+                       amsha/gptel-agent--file-dir-sources-always-allowed-to-edit)))
          (cl-loop
           for edit across edits
           for path = (and (plist-get edit :path)
