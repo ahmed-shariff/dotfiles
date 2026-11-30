@@ -5658,6 +5658,7 @@ then close the *gptel-context* buffer and return to gptel menu."
 
 (add-to-list 'yank-excluded-properties 'gptel)
 (add-hook 'gptel-mode-hook (lambda () (gptel-highlight-mode +1)))
+(add-hook 'gptel-mode-hook #'hack-dir-local-variables-non-file-buffer)
 
 ;; Add fsm-last to the request handlers
 (cl-pushnew 'gptel--fsm-last (alist-get 'DONE gptel-request--handlers))
