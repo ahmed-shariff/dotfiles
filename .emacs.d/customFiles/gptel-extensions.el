@@ -24,6 +24,7 @@
 (defvar amsha/gptel-default-prompt-transform-functions gptel-prompt-transform-functions)
 (defvar amsha/gptel-default-model 'gpt-6-luna)
 (defvar amsha/gptel-high-model 'gpt-6.1-sol)
+(defvar amsha/gptel-mid-model 'gpt-6.1-terra)
 (defvar amsha/gptel-cheap-model 'gpt-6-luna)
 (defvar amsha/gptel-conversation-archive "~/Documents/org/brain/gptel/")
 (defvar amsha/gptel-skill-base-dir "~/.emacs.d/agents/gptel-skills/")
@@ -2002,6 +2003,10 @@ Note: LSP servers must be configured for the file type. If no server is availabl
 (gptel-make-preset 'model-high
   :description (format "Search using high model %s" amsha/gptel-high-model)
   :model '(:eval amsha/gptel-high-model))
+
+(gptel-make-preset 'model-med
+  :description (format "Search using mid model %s" amsha/gptel-mid-model)
+  :model '(:eval amsha/gptel-mid-model))
 
 (gptel-make-preset 'model-default
   :description (format "Search using default model %s" amsha/gptel-default-model)
@@ -5655,7 +5660,8 @@ then close the *gptel-context* buffer and return to gptel menu."
  '(gptel-response-highlight ((t (:background "#112233" :extend t)))))
 
 ;; (put 'o3-mini :request-params '(:reasoning_effort "high" :stream :json-false))
-(put 'gpt-6-luna :request-params '(:reasoning (:effort "high")))
+(put 'gpt-6-luna :request-params '(:reasoning (:effort "xhigh")))
+(put 'gpt-6.1-terra :request-params '(:reasoning (:effort "high")))
 
 (add-to-list 'yank-excluded-properties 'gptel)
 (add-hook 'gptel-mode-hook (lambda () (gptel-highlight-mode +1)))
