@@ -1441,21 +1441,31 @@ with a file."
 
 (defun amsha/gptel-backup-file-notify-callback (event)
   "Synchronize an active GPTel session with a backup file EVENT."
-  (pcase-let ((`(,descriptor ,action ,file) event))
+  (pcase-let* ((`(,descriptor ,action ,file) event)
+               (buf-name (format "*%s*" (file-name-base file))))
     (when (and (equal descriptor amsha/gptel-backup-watch)
                (memq action '(created changed deleted))
                (file-name-directory file)
                (equal (file-name-as-directory (file-name-directory file))
                       (file-name-as-directory amsha/gptel-backup-directory)))
-      (when-let ((buffer (get-buffer (format "*%s*" (file-name-base file)))))
-        (with-current-buffer buffer
-          (when amsha/gptel-session-backup-mode
-            (pcase action
-              ((or 'created 'changed)
-               (when (file-regular-p file)
+      (pcase action
+        ((or 'created 'changed)
+         (let* ((existing-buffer (get-buffer buf-name))
+                (created-buffer (not existing-buffer))
+                (buffer (or existing-buffer
+                            (and (file-regular-p file) (get-buffer-create buf-name)))))
+           (when buffer
+             (with-current-buffer buffer
+               (when created-buffer
+                 (unless (derived-mode-p 'org-mode)
+                   (org-mode))
+                 (unless gptel-mode
+                   (gptel-mode 1)))
+               (when amsha/gptel-session-backup-mode
                  (let ((contents
                         (with-temp-buffer
-                          (insert-file-contents file)
+                          (let ((coding-system-for-read 'utf-8-unix))
+                            (insert-file-contents file))
                           (buffer-string))))
                    (unless (string= contents (buffer-string))
                      (message "gptel-backup-watch: updating %s" (buffer-name buffer))
@@ -1463,10 +1473,13 @@ with a file."
                        (erase-buffer)
                        (insert contents)
                        (gptel-org--restore-state)
-                       (gptel-highlight--update (point-min) (point-max)))))))
-              ('deleted
-               (message "gptel-backup-watch: deleting %s" (buffer-name buffer))
-               (kill-buffer buffer)))))))))
+                       (gptel-highlight--update (point-min) (point-max))))))))))
+        ('deleted
+         (when-let* ((buffer (get-buffer buf-name))
+                     (_ (buffer-local-value 'amsha/gptel-session-backup-mode buffer)))
+           (with-current-buffer buffer
+             (message "gptel-backup-watch: deleting %s" (buffer-name buffer))
+             (kill-buffer buffer))))))))
 
 (defun amsha/gptel-backup-buffer (&rest _)
   "Save the current GPTel session in the local agent cache.
@@ -1484,6 +1497,7 @@ The session is saved only for an unvisited buffer with
                      amsha/gptel-backup-directory)))
           (make-directory (file-name-directory file) t)
           (let (message-log-max
+                (coding-system-for-write 'utf-8-unix)
                 (content (buffer-string)))
             (with-temp-file file
               (insert content)))))
