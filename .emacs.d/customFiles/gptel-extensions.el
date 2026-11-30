@@ -5655,6 +5655,7 @@ then close the *gptel-context* buffer and return to gptel menu."
  '(gptel-response-highlight ((t (:background "#112233" :extend t)))))
 
 ;; (put 'o3-mini :request-params '(:reasoning_effort "high" :stream :json-false))
+(put 'gpt-6-luna :request-params '(:reasoning (:effort "high")))
 
 (add-to-list 'yank-excluded-properties 'gptel)
 (add-hook 'gptel-mode-hook (lambda () (gptel-highlight-mode +1)))
