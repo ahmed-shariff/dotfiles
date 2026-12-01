@@ -3620,6 +3620,29 @@ when it is killed."
 
 (setq gptel-agent-task-buffer-function #'amsha/gptel-agent-task-buffer-function)
 
+(defvar amsha/gptel-agent-token-steering-limit 500000
+  "Cumulative input plus output tokens before steering an agent.
+Nil disables automatic token steering.")
+
+(defun amsha/gptel-agent--steer-on-token-limit (fsm)
+  "Queue steering once when FSM exceeds the agent token limit.
+Preserve any existing steering message."
+  (let* ((info (gptel-fsm-info fsm))
+         (tokens (plist-get info :tokens-full)))
+    (when (and gptel-agent-token-steering-limit
+               tokens
+               (> (+ (or (plist-get tokens :input) 0)
+                     (or (plist-get tokens :output) 0))
+                  gptel-agent-token-steering-limit)
+               (not (plist-get info :agent-token-limit-steered))
+               (not (plist-get info :steering-message)))
+      (setf (plist-get info :steering-message)
+            "You have exceeded the task's token budget. Finish the task with the information already available. Avoid further tool calls unless essential, and return a summary and hand-off stating any unresolved issues."
+            (plist-get info :agent-token-limit-steered) t))))
+
+(cl-pushnew 'amsha/gptel-agent--steer-on-token-limit
+            (alist-get 'TYPE gptel-agent-send--handlers))
+
 ;;; org-database tools and support ********************************************************
 (defun amsha/org-database-for-gptel (type query-str filter-query-str)
   "Query the user's org-roam database.
