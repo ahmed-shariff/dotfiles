@@ -3628,17 +3628,47 @@ Nil disables automatic token steering.")
   "Queue steering once when FSM exceeds the agent token limit.
 Preserve any existing steering message."
   (let* ((info (gptel-fsm-info fsm))
-         (tokens (plist-get info :tokens-full)))
-    (when (and gptel-agent-token-steering-limit
+         (tokens (plist-get info :tokens-full))
+         (msg "You have exceeded the task's token budget. Finish the task with the information already available. Avoid further tool calls unless essential, and return a summary and hand-off stating any unresolved issues."))
+    (when (and amsha/gptel-agent-token-steering-limit
                tokens
                (> (+ (or (plist-get tokens :input) 0)
                      (or (plist-get tokens :output) 0))
-                  gptel-agent-token-steering-limit)
+                  amsha/gptel-agent-token-steering-limit)
                (not (plist-get info :agent-token-limit-steered))
                (not (plist-get info :steering-message)))
-      (setf (plist-get info :steering-message)
-            "You have exceeded the task's token budget. Finish the task with the information already available. Avoid further tool calls unless essential, and return a summary and hand-off stating any unresolved issues."
-            (plist-get info :agent-token-limit-steered) t))))
+      (plist-put info :steering-message msg)
+      (plist-put info :agent-token-limit-steered t)
+      ;; copied from `gptel--suffix-steer'
+      (when-let* ((tm (or (plist-get info :tracking-marker) ;end of ongoing response
+                          (plist-get info :position)))      ;end of prompt
+                  (tbuf (marker-buffer tm))
+                  ((buffer-live-p tbuf)))
+        (with-current-buffer tbuf
+          (let ((existing-steer-ov
+                 (cl-find-if (lambda (o) (eq (overlay-get o 'gptel) 'steer))
+                             (overlays-in (1- tm) (min (1+ tm) (point-max))))))
+            (if (string-blank-p msg)      ;Delete any existing overlay
+                (and existing-steer-ov (delete-overlay existing-steer-ov))
+              (letrec ((steer-ov    ;Find or create a steering msg display overlay
+                        ;; Front and rear-advance to move it with the response
+                        (or existing-steer-ov (make-overlay tm tm nil t t)))
+                       (clear-steer-ov
+                        (lambda (req-info)
+                          (plist-put req-info :post
+                                     (delete move-steer-msg (plist-get req-info :post)))
+                          (when (overlay-buffer steer-ov) (delete-overlay steer-ov))))
+                       (move-steer-msg (lambda (req-info)
+                                         (funcall clear-steer-ov req-info)
+                                         (gptel-send--steer-relocate req-info))))
+                (overlay-put steer-ov 'gptel 'steer)
+                (overlay-put
+                 steer-ov 'after-string
+                 (concat "\n" (propertize "QUEUED" 'face '(:inherit shadow :box -1))
+                         (propertize (concat ": " msg) 'face 'shadow) "\n"))
+                (plist-put info :post (cons move-steer-msg (plist-get info :post)))
+                (plist-put info :post-tool
+                           (cons clear-steer-ov (plist-get info :post-tool)))))))))))
 
 (cl-pushnew 'amsha/gptel-agent--steer-on-token-limit
             (alist-get 'TYPE gptel-agent-send--handlers))
