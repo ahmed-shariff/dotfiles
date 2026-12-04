@@ -172,7 +172,9 @@ word count of the response."
   :straight (:host github :repo "karthink/gptel-inline")
   :after gptel
   :bind
-  (("C-c o q i" . gptel-inline))
+  (("C-c o q i" . gptel-inline)
+   :map gptel-inline-map
+   ("C-c C-o" . amsha/gptel-inline-maybe-append-and-open))
   :custom
   (gptel-inline-find-chat-buffer-functions
    (list #'gptel-inline-previous-buffer
@@ -180,7 +182,14 @@ word count of the response."
   :config
   (define-advice gptel-inline-switch-buffer (:around (old-fn buf) with-amsha/gptel-get-buffer)
     (interactive (list (amsha/gptel-get-buffer)))
-    (funcall old-fn buf)))
+    (funcall old-fn buf))
+
+  (defun amsha/gptel-inline-maybe-append-and-open ()
+    "Append region and open the line session buffer."
+    (interactive)
+    (let ((session-buffer (gptel-inline-chat-buffer-name (marker-buffer (plist-get gptel-inline--context :marker)))))
+      (gptel-inline-append)
+      (display-buffer session-buffer gptel-display-buffer-action))))
 
 (use-package gptel-preset-collection
   :straight (:host github :repo "karthink/gptel-preset-collection")
