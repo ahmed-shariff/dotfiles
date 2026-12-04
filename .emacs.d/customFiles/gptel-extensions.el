@@ -3631,6 +3631,7 @@ when it is killed."
     (setq-local amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
                 (buffer-local-value 'amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
                                     parent-buffer))
+    (amsha/gptel-title-generation-mode -1)
     (current-buffer)))
 
 (setq gptel-agent-task-buffer-function #'amsha/gptel-agent-task-buffer-function)
