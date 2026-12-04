@@ -1358,41 +1358,56 @@ When called with prefix ARG, add compaction without asking."
 (defvar-local amsha/gptel-buffer-title nil
   "Title generated for the current gptel buffer.")
 
-(defun amsha/generate-title-for-gptel-buffer (&optional _beg _end)
+(defvar-local amsha/gptel-title-request-pending nil
+  "Non-nil while a title request is pending for the current buffer.")
+
+(defun amsha/generate-title-for-gptel-buffer ()
   "Generate a title for the current gptel buffer.
 Store the generated title in `amsha/gptel-buffer-title'.  When called
-from `gptel-post-response-functions', generate a title only for buffers
+from `gptel-post-request-hook', generate a title only for buffers
 that do not already have one and are not associated with a file.  When
-called interactively, generate a title regardless of those conditions."
+called interactively, generate a title regardless of those conditions.
+Do nothing while a title request is already pending."
   (interactive)
   (let ((buf (current-buffer)))
-    (when (or
-           (null _beg) ;; if this is nil, then its being called interactively
-           ;; MAYBE: Consider file buffers as well?
-           (and
-            (null amsha/gptel-buffer-title)
-            (null (buffer-file-name buf)))) ;; in a gptel buffer
-      (gptel-with-preset 'amsha/generate-title
-        (gptel-request nil
-          ;; Can't use just with-preset 'amsha/generate-title because how gptel-request handles `gptel-prompt-transform-function'
-          :transforms gptel-prompt-transform-functions
-          :stream t
-          :callback
-          (lambda (response info)
-            (cond
-             ((stringp response)
-              (plist-put info :streamed-response
-                         (concat (plist-get info :streamed-response) response)))
-             ((eq response t)
-              (let ((title (plist-get info :streamed-response)))
-                (when (and title (not (string-empty-p title)))
-                  (with-current-buffer buf
-                    (message "Generated title for buffer (%s): %S" (buffer-name buf) title)
-                    ;; NOTE: if something else has set this, respect that?
-                    (when (or (null list-buffers-directory)
-                              (string-equal list-buffers-directory amsha/gptel-buffer-title))
-                      (setq list-buffers-directory title))
-                    (setq amsha/gptel-buffer-title title))))))))))))
+    (when (and (not amsha/gptel-title-request-pending)
+               (or
+                (called-interactively-p 'interactive)
+                ;; MAYBE: Consider file buffers as well?
+                (and
+                 (null amsha/gptel-buffer-title)
+                 (null (buffer-file-name buf))))) ;; in a gptel buffer
+      (setq amsha/gptel-title-request-pending t)
+      (condition-case err
+          (let ((gptel-post-request-hook nil))
+            (gptel-with-preset 'amsha/generate-title
+              (gptel-request nil
+                ;; Can't use just with-preset 'amsha/generate-title because how gptel-request handles `gptel-prompt-transform-function'
+                :transforms gptel-prompt-transform-functions
+                :stream t
+                :callback
+                (lambda (response info)
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+                      (cond
+                       ((stringp response)
+                        (plist-put info :streamed-response
+                                   (concat (plist-get info :streamed-response) response)))
+                       ((eq response t)
+                        (setq amsha/gptel-title-request-pending nil)
+                        (let ((title (plist-get info :streamed-response)))
+                          (when (and title (not (string-empty-p title)))
+                            (message "Generated title for buffer (%s): %S" (buffer-name buf) title)
+                            ;; NOTE: if something else has set this, respect that?
+                            (when (or (null list-buffers-directory)
+                                      (string-equal list-buffers-directory amsha/gptel-buffer-title))
+                              (setq list-buffers-directory title))
+                            (setq amsha/gptel-buffer-title title))))
+                       ((memq response '(nil abort))
+                        (setq amsha/gptel-title-request-pending nil)))))))))
+        ((error quit)
+         (setq amsha/gptel-title-request-pending nil)
+         (signal (car err) (cdr err)))))))
 
 (defun amsha/gptel-store-title ()
   "Store the generated gptel buffer title in the current org entry.
@@ -1406,8 +1421,8 @@ This function is intended for use in `gptel-save-state-hook'."
 
 (define-minor-mode amsha/gptel-title-generation-mode
   "Automatically generate and save titles for gptel buffers.
-When enabled, generate a title after a gptel response for an untitled
-buffer that is not associated with a file.  Save the generated title in
+When enabled, generate a title when a gptel request is sent from an
+untitled buffer that is not associated with a file.  Save the generated title in
 the buffer's org state when gptel saves its state."
   :init-value nil
   :lighter nil
@@ -1417,9 +1432,9 @@ the buffer's org state when gptel saves its state."
          (goto-char (point-min))
          (when-let* ((title (org-entry-get (point) "GPTEL_BUFFER_TITLE")))
            (setq amsha/gptel-buffer-title title)))
-        (add-hook 'gptel-post-response-functions #'amsha/generate-title-for-gptel-buffer nil t)
+        (add-hook 'gptel-post-request-hook #'amsha/generate-title-for-gptel-buffer nil t)
         (add-hook 'gptel-save-state-hook #'amsha/gptel-store-title nil t))
-    (remove-hook 'gptel-post-response-functions #'amsha/generate-title-for-gptel-buffer t)
+    (remove-hook 'gptel-post-request-hook #'amsha/generate-title-for-gptel-buffer t)
     (remove-hook 'gptel-save-state-hook #'amsha/gptel-store-title t)))
 
 (defun amsha/gptel-enable-title-generation ()
