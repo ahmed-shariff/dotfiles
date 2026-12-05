@@ -2475,8 +2475,8 @@ Summarize the context thoroughly and comprehensively.
              ((null response)
               (funcall callback
                        (format "gptel-request failed with message: %s"
-                               (plist-get info :status))))))
-      (funcall callback (format "paper_id %s is not found." paper_id))))))
+                               (plist-get info :status)))))))
+      (funcall callback (format "paper_id %s is not found." paper_id)))))
 
 (defun amsha/okm-gptel-get-papers-abstract-summary
     (tool-callback paper-ids &optional max-concurrency max-errors)
