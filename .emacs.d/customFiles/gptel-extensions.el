@@ -654,17 +654,26 @@ Otherwise, add ELEM as the last element."
 
 (add-hook 'org-mode-hook #'amsha/org-gptel-mode-hook)
 
-(defvar amsha/w32-active-notification nil)
+(defvar amsha/gptel-active-notification nil)
 
 (define-advice gptel--display-tool-calls (:before (tool-calls info &optional _) notify)
-  "On windows, send out notification of tool call confirmation requests."
-  (when (eq system-type 'windows-nt)
-    (when amsha/w32-active-notification
-      (w32-notification-close amsha/w32-active-notification))
-    (setq amsha/w32-active-notification
+  "Notify about tool call confirmation requests on Windows and Linux."
+  (cond
+   ((eq system-type 'windows-nt)
+    (when amsha/gptel-active-notification
+      (w32-notification-close amsha/gptel-active-notification))
+    (setq amsha/gptel-active-notification
           (w32-notification-notify :title "gptel tool confirmation"
                                    :body (em (format "Awaiting %s tool confirmation in %s"
-                                                     (length tool-calls) (plist-get info :buffer)))))))
+                                                     (length tool-calls) (plist-get info :buffer))))))
+   ((eq system-type 'gnu/linux)
+    (require 'notifications)
+    (when amsha/gptel-active-notification
+      (notifications-close-notification amsha/gptel-active-notification))
+    (setq amsha/gptel-active-notification
+          (notifications-notify :title "gptel tool confirmation"
+                                :body (format "Awaiting %s tool confirmation in %s"
+                                              (length tool-calls) (plist-get info :buffer)))))))
 
 (define-advice gptel-org-set-topic (:around (old-fn &rest r))
   (interactive)
