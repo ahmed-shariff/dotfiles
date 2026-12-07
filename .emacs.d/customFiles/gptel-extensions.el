@@ -4296,7 +4296,8 @@ The returned nodes or referring notes must also match this query."))
 (gptel-make-agent-tool
  :name "Agent"
  :description "Launch a new specialized agent to handle complex, multi-step tasks autonomously. Agents run independently and return results in one message. Use for open-ended searches, complex research, or when uncertain about finding results in first few tries."
- :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks. The agent is called with the same tools as you, but without the context you have and with less powerful models - make sure to provide sufficient details and context about the task you want it to do. Note that every Agent tool call spawns a new agent."
+ :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks. The agent is called with the same tools as you, but without the context you have and with less powerful models - make sure to provide sufficient details and context about the task you want it to do. Note that every Agent tool call spawns a new agent. Also note that if the task takes too long to complete or exceeds the token budget of a task, it will return with a handoff.
+- If you ask an agent to edit files, always check its work. The agents use less powerful models and can make mistakes."
  :snippet "Launch a specialized agent to handle complex, multi-step tasks."
  :function (lambda (main-cb description prompt)
              (let ((gptel-agent-preset 'amsha/--subagent)
