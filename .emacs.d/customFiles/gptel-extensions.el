@@ -1473,68 +1473,129 @@ with a file."
 
 (defvar amsha/gptel-backup-watch nil)
 
+(defvar-local amsha/gptel-backup-authoritative-time nil
+  "UTC request timestamp identifying this session's authoritative backup.
+The format is YYYYMMDDhhmmss followed by six microsecond digits.")
+
+(defun amsha/gptel-backup-entry (file)
+  "Return (FILE SESSION TIMESTAMP) for a backup FILE.
+Legacy filenames without timestamps sort before timestamped backups."
+  (let ((name (file-name-nondirectory file)))
+    (if (string-match "\\`\\(.+\\)--\\([0-9]\\{20\\}\\)\\'" name)
+        (list file (match-string 1 name) (match-string 2 name))
+      (list file name "00000000000000000000"))))
+
+(defun amsha/gptel-backup-entries (&optional session)
+  "Return existing backups, newest first, optionally restricted to SESSION."
+  (when (file-directory-p amsha/gptel-backup-directory)
+    (sort
+     (cl-loop for file in (directory-files
+                          amsha/gptel-backup-directory t
+                          directory-files-no-dot-files-regexp)
+              for entry = (amsha/gptel-backup-entry file)
+              when (and (file-regular-p file)
+                        (or (null session) (equal session (nth 1 entry))))
+              collect entry)
+     (lambda (a b) (string-lessp (nth 2 b) (nth 2 a))))))
+
+(defun amsha/gptel-backup-delete-older ()
+  "Delete backups older than the current session's authoritative timestamp."
+  (when amsha/gptel-backup-authoritative-time
+    (dolist (entry (amsha/gptel-backup-entries
+                    (string-trim (buffer-name) "*" "*")))
+      (when (and (string-lessp (nth 2 entry)
+                              amsha/gptel-backup-authoritative-time)
+                 (file-exists-p (car entry)))
+        (delete-file (car entry))))))
+
+(defun amsha/gptel-backup-accept (entry)
+  "Accept backup ENTRY unless a local request or newer authority protects it."
+  (pcase-let* ((`(,file ,session ,timestamp) entry)
+               (name (format "*%s*" session))
+               (existing (get-buffer name)))
+    (when (file-regular-p file)
+      (with-current-buffer (or existing (get-buffer-create name))
+        (unless existing
+          (org-mode)
+          (gptel-mode 1))
+        (when (and amsha/gptel-session-backup-mode
+                   (not buffer-file-name)
+                   (not (gptel--fsm-live-p)))
+          (when (or (null amsha/gptel-backup-authoritative-time)
+                    (not (string-lessp timestamp
+                                       amsha/gptel-backup-authoritative-time)))
+            (let ((contents
+                   (with-temp-buffer
+                     (let ((coding-system-for-read 'utf-8-unix))
+                       (insert-file-contents file))
+                     (buffer-string))))
+              (unless (string= contents (buffer-string))
+                (message "gptel-backup-watch: updating %s" name)
+                (let ((inhibit-read-only t))
+                  (erase-buffer)
+                  (insert contents)
+                  (gptel-org--restore-state)
+                  (gptel-highlight--update (point-min) (point-max))))
+              ;; Set authority before cleanup generates deletion notifications.
+              (setq amsha/gptel-backup-authoritative-time timestamp)))
+          (amsha/gptel-backup-delete-older))))))
+
 (defun amsha/gptel-backup-file-notify-callback (event)
-  "Synchronize an active GPTel session with a backup file EVENT."
-  (pcase-let* ((`(,descriptor ,action ,file) event)
-               (buf-name (format "*%s*" (file-name-base file))))
+  "Synchronize backups from EVENT, protecting ongoing local requests."
+  (pcase-let ((`(,descriptor ,action ,file . ,_) event))
     (when (and (equal descriptor amsha/gptel-backup-watch)
                (memq action '(created changed deleted))
                (file-name-directory file)
+               (not (string-prefix-p "." (file-name-nondirectory file)))
                (equal (file-name-as-directory (file-name-directory file))
                       (file-name-as-directory amsha/gptel-backup-directory)))
-      (pcase action
-        ((or 'created 'changed)
-         (let* ((existing-buffer (get-buffer buf-name))
-                (created-buffer (not existing-buffer))
-                (buffer (or existing-buffer
-                            (and (file-regular-p file) (get-buffer-create buf-name)))))
-           (when buffer
+      (pcase-let* ((`(,_ ,session ,timestamp) (amsha/gptel-backup-entry file))
+                   (newest (car (amsha/gptel-backup-entries session))))
+        (pcase action
+          ((or 'created 'changed)
+           (when newest
+             (amsha/gptel-backup-accept newest)))
+          ('deleted
+           (when-let* ((buffer (get-buffer (format "*%s*" session))))
              (with-current-buffer buffer
-               (when created-buffer
-                 (unless (derived-mode-p 'org-mode)
-                   (org-mode))
-                 (unless gptel-mode
-                   (gptel-mode 1)))
-               (when amsha/gptel-session-backup-mode
-                 (let ((contents
-                        (with-temp-buffer
-                          (let ((coding-system-for-read 'utf-8-unix))
-                            (insert-file-contents file))
-                          (buffer-string))))
-                   (unless (string= contents (buffer-string))
-                     (message "gptel-backup-watch: updating %s" (buffer-name buffer))
-                     (let ((inhibit-read-only t))
-                       (erase-buffer)
-                       (insert contents)
-                       (gptel-org--restore-state)
-                       (gptel-highlight--update (point-min) (point-max))))))))))
-        ('deleted
-         (when-let* ((buffer (get-buffer buf-name))
-                     (_ (buffer-local-value 'amsha/gptel-session-backup-mode buffer)))
-           (with-current-buffer buffer
-             (message "gptel-backup-watch: deleting %s" (buffer-name buffer))
-             (kill-buffer buffer))))))))
+               (when (and amsha/gptel-session-backup-mode
+                          (not buffer-file-name)
+                          (not (gptel--fsm-live-p))
+                          (equal timestamp amsha/gptel-backup-authoritative-time))
+                 ;; A replacement may exist before its created event arrives.
+                 (if (and newest (string-lessp timestamp (nth 2 newest)))
+                     (amsha/gptel-backup-accept newest)
+                   (message "gptel-backup-watch: deleting %s" (buffer-name))
+                   (kill-buffer buffer)))))))))))
 
 (defun amsha/gptel-backup-buffer (&rest _)
   "Save the current GPTel session in the local agent cache.
 
 The session is saved only for an unvisited buffer with
-`amsha/gptel-session-backup-mode' enabled.  This function is used in
-`gptel-post-response-functions' and during Emacs shutdown."
+`amsha/gptel-session-backup-mode' enabled.  Publish its authoritative
+request timestamp in the filename, then remove older backups.
+Called at request start, after responses, and during Emacs shutdown."
   (condition-case err
       (when (and amsha/gptel-session-backup-mode
                  (not (buffer-file-name)))
         (run-hooks 'gptel-save-state-hook)
         (gptel-org--save-state)
+        (unless (and amsha/gptel-backup-authoritative-time
+                     (not (equal amsha/gptel-backup-authoritative-time
+                                 "00000000000000000000")))
+          (setq amsha/gptel-backup-authoritative-time
+                (format-time-string "%Y%m%d%H%M%S%6N" nil t)))
         (let ((file (expand-file-name
-                     (string-trim (buffer-name) "*" "*")
+                     (concat (string-trim (buffer-name) "*" "*") "--"
+                             amsha/gptel-backup-authoritative-time)
                      amsha/gptel-backup-directory)))
           (make-directory (file-name-directory file) t)
           (let (message-log-max
                 (coding-system-for-write 'utf-8-unix)
                 (content (buffer-string)))
             (with-temp-file file
-              (insert content)))))
+              (insert content)))
+          (amsha/gptel-backup-delete-older)))
     (error (message "FAILED backup: %s" err))))
 
 (defun amsha/gptel-backup-live-sessions ()
@@ -1547,12 +1608,28 @@ The session is saved only for an unvisited buffer with
 
 (add-hook 'kill-emacs-hook #'amsha/gptel-backup-live-sessions)
 
-(define-minor-mode amsha/gptel-session-backup-mode
-  "Back up this GPTel session after responses and before killing it.
+(defun amsha/gptel--record-request-time (fsm)
+  "Record FSM's first WAIT timestamp and publish session ownership."
+  (let ((info (gptel-fsm-info fsm)))
+    (when (buffer-live-p (plist-get info :buffer))
+      (with-current-buffer (plist-get info :buffer)
+        (when (and amsha/gptel-session-backup-mode
+                   (not buffer-file-name)
+                   (not (plist-get info :amsha/gptel-backup-buffer-request-time)))
+          (plist-put info :amsha/gptel-backup-buffer-request-time (current-time))
+          (setq amsha/gptel-backup-authoritative-time
+                (format-time-string
+                 "%Y%m%d%H%M%S%6N"
+                 (plist-get info :amsha/gptel-backup-buffer-request-time) t))
+          (amsha/gptel-backup-buffer))))))
 
-The backup is removed when the buffer is killed normally.  Sessions
-that are live when Emacs exits are backed up for restoration by
-`amsha/gptel-restore-sessions'."
+(define-minor-mode amsha/gptel-session-backup-mode
+  "Publish timestamped backups at request start, after responses, and at exit.
+
+Ongoing requests reject remote changes.  Otherwise the newest request
+owns the session, and deleting its authoritative backup closes it.
+Normal buffer kills remove all its backups.  Sessions live at Emacs
+exit are saved for restoration by `amsha/gptel-restore-sessions'."
   :init-value nil
   :lighter nil
   (if amsha/gptel-session-backup-mode
@@ -1564,7 +1641,9 @@ that are live when Emacs exits are backed up for restoration by
                  amsha/gptel-backup-directory '(change)
                  #'amsha/gptel-backup-file-notify-callback)))
         (add-hook 'gptel-post-response-functions #'amsha/gptel-backup-buffer 90 t)
-        (add-hook 'kill-buffer-hook #'amsha/gptel-delete-backup nil t))
+        (add-hook 'kill-buffer-hook #'amsha/gptel-delete-backup nil t)
+        (cl-pushnew 'amsha/gptel--record-request-time
+                    (alist-get 'WAIT gptel-send--handlers)))
     (remove-hook 'gptel-post-response-functions #'amsha/gptel-backup-buffer t)
     (remove-hook 'kill-buffer-hook #'amsha/gptel-delete-backup t)
     (unless (cl-some (lambda (buffer)
@@ -1584,36 +1663,22 @@ that are live when Emacs exits are backed up for restoration by
 (add-hook 'gptel-mode-hook #'amsha/gptel-enable-session-backup)
 
 (defun amsha/gptel-delete-backup (&optional buffer-name)
-  "Delete the cached GPTel backup for BUFFER-NAME.
-
-If a backup file with the buffer name exists in
-`amsha/gptel-backup-directory', delete it."
-  (when (not buffer-file-name)
-    (when-let* ((file (expand-file-name
-                       (string-trim (or buffer-name (buffer-name)) "*" "*")
-                       amsha/gptel-backup-directory))
-                (_ (file-exists-p file)))
-      (delete-file file))))
+  "Delete all cached GPTel backups for BUFFER-NAME or the current buffer."
+  (unless buffer-file-name
+    (dolist (entry (amsha/gptel-backup-entries
+                    (string-trim (or buffer-name (buffer-name)) "*" "*")))
+      (when (file-exists-p (car entry))
+        (delete-file (car entry))))))
 
 (defun amsha/gptel-restore-sessions ()
-  "Restore cached GPTel sessions from the agents cache directory.
-
-For each file in `amsha/gptel-backup-directory', find the buffer whose name
-matches the file's base name, insert the file contents into that buffer,
-then enable `org-mode` and `gptel-mode`."
-  (when (file-exists-p amsha/gptel-backup-directory)
-    (dolist (file (directory-files amsha/gptel-backup-directory t directory-files-no-dot-files-regexp))
-      (with-current-buffer
-          (get-buffer-create (format "*%s*" (file-name-base file)))
-        (erase-buffer)
-        (insert-file-contents file)
-        (org-mode)
-        (gptel-mode)
-        ;; Need to do manullay because `gptel--restore-state' is for
-        ;; file buffers only.
-        (gptel-org--restore-state)
-        ;; Updating highlights.
-        (gptel-highlight--update (point-min) (point-max))))))
+  "Restore only the newest cached backup for each GPTel session.
+Record its authoritative timestamp and remove older backups.
+Legacy backups without a timestamp are accepted until next saved."
+  (let (restored)
+    (dolist (entry (amsha/gptel-backup-entries))
+      (unless (member (nth 1 entry) restored)
+        (push (nth 1 entry) restored)
+        (amsha/gptel-backup-accept entry)))))
 
 ;;; openai reponse related setup **********************************************************
 (unless (featurep 'gptel-openai-responses-backend)
