@@ -57,6 +57,7 @@
       ;;tramp settings ***************************************************
       ;; See https://stackoverflow.com/questions/6954479/emacs-tramp-doesnt-work for more details
       tramp-terminal-type "dumb"
+      tramp-connection-timeout 10
       initial-buffer-choice "*splash*"
       inhibit-startup-screen t
       split-width-threshold 0
@@ -2659,7 +2660,7 @@ This is a fix for pet-mode running on edits in org-mode."
                                        projectile-root-top-down
                                        projectile-root-top-down-recurring))
   (projectile-current-project-on-switch 'move-to-end)
-  (projectile-ignored-project-function #'amsha/projectile-ignore-projects-resolving-to-root)
+  (projectile-ignored-project-function #'amsha/projectile-ignore-projects-resolving-to-root-or-remote)
   ;; Handle straigt org being confused with orgz.
   (projectile-ignored-project-regexps `(,(rx-to-string '(seq "straight/" (or "repos" "builds") "/org" (zero-or-one "/")))))
   :config
@@ -2670,15 +2671,17 @@ This is a fix for pet-mode running on edits in org-mode."
   (setq amsha/--home-dir-project-name
         (let ((default-directory "~/"))
           (projectile-project-name)))
-  (defun amsha/projectile-ignore-projects-resolving-to-root (file)
-    (if (file-equal-p file (file-truename "~/"))
-        nil
-      (string-equal
-       amsha/--home-dir-project-name
-       (let ((default-directory (if (file-directory-p file)
-                                    file
-                                  (file-name-directory file))))
-         (projectile-project-name)))))
+
+  (defun amsha/projectile-ignore-projects-resolving-to-root-or-remote (file)
+    (cond
+     ((file-remote-p file))
+     ((file-equal-p file (file-truename "~/")))
+     (t (string-equal
+         amsha/--home-dir-project-name
+         (let ((default-directory (if (file-directory-p file)
+                                      file
+                                    (file-name-directory file))))
+           (projectile-project-name))))))
 
   (advice-add 'project-known-project-roots :override #'projectile-known-projects)
 
