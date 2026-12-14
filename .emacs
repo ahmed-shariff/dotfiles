@@ -904,6 +904,15 @@ either (LOCATOR . KEYSTRING) or (LOCATOR KEYSTRING)."
   (diminish 'ivy-mode)
   (diminish 'projectile-mode "P"))
 
+(use-package auto-dim-other-buffers
+  :defer 1
+  :init (auto-dim-other-buffers-mode +1)
+  :custom-face
+  ;; Matches doom-peacock's native `bg-alt` (#1F1E1D) against `bg` (#2b2a27)
+  (auto-dim-other-buffers ((t (:background "#1F1E1D"))))
+  ;; Keeps org-mode hidden stars/markers invisible in dimmed buffers
+  (auto-dim-other-buffers-hide ((t (:background "#1F1E1D" :foreground "#1F1E1D")))))
+
 (use-package flycheck-package
   :after flycheck)
 
