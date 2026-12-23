@@ -822,7 +822,7 @@ current buffer."
              :state         #'consult--buffer-preview
              :narrow        '(?s . "Subagents")
              :require-match nil
-             :items         current-subagent-buffers))
+             :items         (--filter (and it (get-buffer it)) current-subagent-buffers)))
            :require-match nil
            :prompt        "Create or choose gptel buffer: ")))
     (if (plist-get (cdr selected) :match)
@@ -1147,6 +1147,8 @@ heading in the daily buffer."
     (list
      ;; title
      (or amsha/gptel-buffer-title
+         (org-with-wide-buffer
+          (org-entry-get (point-min) "GPTEL_BUFFER_TITLE"))
          (user-error "No title in buffer"))
      ;; conversation
      (org-with-wide-buffer
@@ -3703,13 +3705,6 @@ ARG-VALUES is the list of arguments for the tool call."
   "Create a subagent buffer for PARENT-BUFFER.
 Register a local hook on PARENT-BUFFER to kill its live subagent buffers
 when it is killed."
-  (with-current-buffer parent-buffer
-    (add-hook 'kill-buffer-hook
-              (lambda ()
-                (dolist (buffer gptel-agent--task-buffers)
-                  (when (buffer-live-p buffer)
-                    (kill-buffer buffer))))
-              nil t))
   (with-current-buffer (gptel-agent-task-buffer parent-buffer)
     (setq-local amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
                 (buffer-local-value 'amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
@@ -3728,7 +3723,7 @@ Nil disables automatic token steering.")
 Preserve any existing steering message."
   (let* ((info (gptel-fsm-info fsm))
          (tokens (plist-get info :tokens-full))
-         (msg "You have exceeded the task's token budget. Finish the task with the information already available. Avoid further tool calls unless essential, and return a summary and hand-off stating any unresolved issues."))
+         (msg "You have exceeded the task's token budget. Finish the task with the information already available. Avoid further tool calls unless essential. Mention you exceeded token limit and return a detailed summary and detailed hand-off stating any unresolved issues so coordinator can reallocate without another review."))
     (when (and amsha/gptel-agent-token-steering-limit
                tokens
                (> (+ (or (plist-get tokens :input) 0)
@@ -4361,8 +4356,7 @@ The returned nodes or referring notes must also match this query."))
 (gptel-make-agent-tool
  :name "Agent"
  :description "Launch a new specialized agent to handle complex, multi-step tasks autonomously. Agents run independently and return results in one message. Use for open-ended searches, complex research, or when uncertain about finding results in first few tries."
- :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks. The agent is called with the same tools as you, but without the context you have and with less powerful models - make sure to provide sufficient details and context about the task you want it to do. Note that every Agent tool call spawns a new agent. Also note that if the task takes too long to complete or exceeds the token budget of a task, it will return with a handoff.
-- If you ask an agent to edit files, always check its work. The agents use less powerful models and can make mistakes."
+ :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks."
  :snippet "Launch a specialized agent to handle complex, multi-step tasks."
  :function (lambda (main-cb description prompt)
              (let ((gptel-agent-preset 'amsha/--subagent)
@@ -4538,6 +4532,19 @@ Writing patterns to follow:\n%s"
 (gptel-make-preset 'amsha/agent-add-subagent
   :description "Add subagent info" ;; TODO: Anything to add to {{AGENT}} ?
   :tools `(:append (("amsha/gptel-agent" "Agent")))
+  :system
+  (amsha/gptel-preset-system-transform (sys)
+    (if (string-match "{{AGENT}}" (car sys))
+        (cons
+         (with-temp-buffer
+           (insert (car sys))
+           (gptel-agent--expand-templates
+            (point-min)
+            `(("AGENT" . "Using subagents:
+The subagent is called with the same tools as you, but without the context you have and with less powerful models - make sure to provide sufficient details and context about the task you want it to do. Note that every Agent tool call spawns a new agent. Also note that if the task takes too long to complete or exceeds the token budget of a task, it will return with a handoff. If you ask an agent to edit files, always check its work. The agents use less powerful models and can make mistakes.")))
+           (buffer-string))
+         (cdr sys))
+      sys))
   :stream t)
 
 (gptel-make-preset 'amsha/--subagent
