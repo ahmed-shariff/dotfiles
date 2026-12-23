@@ -4355,16 +4355,24 @@ The returned nodes or referring notes must also match this query."))
 
 (gptel-make-agent-tool
  :name "Agent"
- :description "Launch a new specialized agent to handle complex, multi-step tasks autonomously. Agents run independently and return results in one message. Use for open-ended searches, complex research, or when uncertain about finding results in first few tries."
- :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks."
- :snippet "Launch a specialized agent to handle complex, multi-step tasks."
- :function (lambda (main-cb description prompt)
+ :description "Launch a fresh agent to handle tasks autonomously. Agents run independently and return results in one message. Use for open-ended searches, complex research, or when uncertain about finding results in first few tries."
+ :guideline "- When a task would require multiple searches and/or checks use the Agent tool. This would include researching and introspecting tasks.
+- The Agent recieves only the prompt passed to it, it DOES NOT recieve conversation, user instructions, tools results or skills loaded. When delegating a task to an agent, provide any nececcary context it would need to adhere to the stated objective. Do not assume the the subagent can recover context by inspecting repository or notes.
+- If a task given to Agent takes too long to complete or exceeds the token budget of a task, it will return with a handoff.
+- If Agent task has edited a file, always check its work to ensure it adheres to the objective you gave it."
+ :snippet "Launch a fresh agent to handle tasks."
+ :function (lambda (main-cb description context prompt)
              (let ((gptel-agent-preset 'amsha/--subagent)
                    (gptel-agent--agents '(("subagent"))))
-               (gptel-agent--task main-cb "subagent" description prompt)))
+               (gptel-agent--task
+                main-cb "subagent" description
+                (concat "Context:\n" context "\n\nPrompt:\n" prompt))))
  :args '(( :name "description"
            :type string
            :description "A short (3-5 word) description of the task")
+         ( :name "context"
+           :type "string"
+           :description "Context needed for the agent to adhere to prompt and any constraints. Could include user instructions, skills to load and current findings to reduce repeated work.")
          ( :name "prompt"
            :type "string"
            :description "The detailed task for the agent to perform autonomously. Should include exactly what information the agent should return."))
@@ -4540,8 +4548,7 @@ Writing patterns to follow:\n%s"
            (insert (car sys))
            (gptel-agent--expand-templates
             (point-min)
-            `(("AGENT" . "Using subagents:
-The subagent is called with the same tools as you, but without the context you have and with less powerful models - make sure to provide sufficient details and context about the task you want it to do. Note that every Agent tool call spawns a new agent. Also note that if the task takes too long to complete or exceeds the token budget of a task, it will return with a handoff. If you ask an agent to edit files, always check its work. The agents use less powerful models and can make mistakes.")))
+            `(("AGENT" . "")))
            (buffer-string))
          (cdr sys))
       sys))
