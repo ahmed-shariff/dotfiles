@@ -3705,7 +3705,7 @@ ARG-VALUES is the list of arguments for the tool call."
   "Create a subagent buffer for PARENT-BUFFER.
 Register a local hook on PARENT-BUFFER to kill its live subagent buffers
 when it is killed."
-  (with-current-buffer (gptel-agent-task-buffer parent-buffer)
+  (with-current-buffer (gptel-agent--task-buffer parent-buffer)
     (setq-local amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
                 (buffer-local-value 'amsha/gptel-agent--file-dir-sources-always-allowed-to-edit
                                     parent-buffer))
