@@ -432,6 +432,20 @@ This prevents 'wrong-type-argument wholenump nil' errors in newer Org versions."
   (use-package ox-ipynb
     :straight (ox-ipynb :type git :host github :repo "jkitchin/ox-ipynb")))
 
+(use-package ob-powershell
+  :ensure t
+  :custom
+  ( org-babel-powershell-os-command "pwsh")
+  :config
+  (add-to-list 'org-babel-load-languages '(powershell . t))
+  (add-to-list 'org-babel-load-languages '(pwsh . t))
+  (defvaralias 'org-babel-default-header-args:pwsh 'org-babel-default-header-args:powershell)
+  (defalias 'org-babel-expand-body:pwsh #'org-babel-expand-body:powershell)
+  (defalias 'org-babel-execute:pwsh #'org-babel-execute:powershell)
+  (defalias 'org-babel-prep-session:pwsh #'org-babel-prep-session:powershell)
+  (defalias 'org-babel-variable-assignments:pwsh #'org-babel-variable-assignments:powershell)
+  (amsha/reload-org-babel-langs))
+
 (use-package orglink
   :config
   (add-to-list 'orglink-activate-in-modes 'prog-mode)
