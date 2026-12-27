@@ -1851,7 +1851,11 @@ targets."
    lsp-clients-clangd-args '("--background-index" "--clang-tidy" "--completion-style=detailed")
   )
   (add-to-list 'lsp-language-id-configuration '(c++-mode . "cpp"))
-  (lsp-register-custom-settings '(("omnisharp.useGlobalMono" "always"))))
+  (lsp-register-custom-settings '(("omnisharp.useGlobalMono" "always")))
+
+  (add-to-list 'lsp-disabled-clients 'pyls)
+  (add-to-list 'lsp-disabled-clients 'pylsp)
+  (add-to-list 'lsp-disabled-clients 'pyright))
 
 
 ;; (use-package lsp-jedi
@@ -1884,14 +1888,14 @@ targets."
   :config
   (setq hy-jedhy--enable? nil))
 
-(use-package lsp-pyright
-  :defer t
-  :config
-  (with-eval-after-load "lsp-mode"
-    (add-to-list 'lsp-disabled-clients 'pyls)
-    (add-to-list 'lsp-disabled-clients 'pylsp))
-  (setq lsp-pyright-use-library-code-for-types t ;; set this to nil if getting too many false positive type errors
-        lsp-pyright-stub-path (file-truename "~/.emacs.d/python-type-stubs"))) ;; example
+;; (use-package lsp-pyright
+;;   :defer t
+;;   :config
+;;   (with-eval-after-load "lsp-mode"
+;;     (add-to-list 'lsp-disabled-clients 'pyls)
+;;     (add-to-list 'lsp-disabled-clients 'pylsp))
+;;   (setq lsp-pyright-use-library-code-for-types t ;; set this to nil if getting too many false positive type errors
+;;         lsp-pyright-stub-path (file-truename "~/.emacs.d/python-type-stubs"))) ;; example
 
 (use-package lsp-java
   :defer t)
@@ -2509,7 +2513,7 @@ its thing."
   :defer t
   ;; so that it doesn't overwrite `lsp-pyright-langserver-command'
   ;; otherwise, pet wil set it to nil and pyright will setup npm dependancy as nil!
-  :after (lsp-pyright)
+  ;; :after (lsp-pyright)
   :init
 
   (defmacro amsha/record-elapsed (label times last-time)
