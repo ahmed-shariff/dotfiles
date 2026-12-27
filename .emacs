@@ -2155,7 +2155,31 @@ See `pdf-annot-activate-created-annotations' for more details."
         flycheck-annotate-background t
         flycheck-annotate-current-line-style 'below
         flycheck-annotate-other-lines-style 'eol
-        flycheck-annotate-format-function #'amsha/flycheck-error-format-message-and-id-with-symbol))
+        flycheck-annotate-format-function #'amsha/flycheck-error-format-message-and-id-with-symbol)
+
+  (defun amsha/flycheck-executable-find (executable)
+    "Find EXECUTABLE via `uv run` in a uv project, falling back to default."
+    (or
+     (flycheck-default-executable-find executable)
+     (when-let* ((_ (and (derived-mode-p 'python-base-mode)
+                         (locate-dominating-file default-directory "pyproject.toml")
+                         (executable-find "uv")))
+                 (output
+                  (with-temp-buffer
+                    (when (zerop (apply #'call-process
+                                        `("uv" nil (t nil) nil
+                                          "run" "--no-sync"
+                                          ,@(if (eq system-type 'windows-nt)
+                                                '("where.exe")
+                                              '("which"))
+                                          ,executable)))
+                      (string-trim (buffer-string)))))
+                 (_ (not (string-empty-p output))))
+       ;; `where.exe' can return multiple lines; take the first match
+       (car (split-string output "[\r\n]+" t)))))
+
+  (setq flycheck-executable-find #'amsha/flycheck-executable-find))
+
 ;; (use-package flycheck-inline
 ;;   :hook (flycheck-mode))
 
