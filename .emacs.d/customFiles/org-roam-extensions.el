@@ -350,8 +350,16 @@ return nil.")
 
 ;; TODO properly integrate this
 
-(defun org-roam-subtree-aware-preview-function (&optional node query)
+(defun org-roam-title-only-preview-function (&optional node query)
+  "Wrapper around `org-roam-subtree-aware-preview-function' for title only.
+
+See same for NODE and QUERY."
+  (org-roam-subtree-aware-preview-function node query 'title-only))
+
+(defun org-roam-subtree-aware-preview-function (&optional node query only-title)
   "Same as `org-roam-preview-default-function', but gets entire subtree in research_papers or notes.
+
+When ONLY-TITLE is non-nil, show only title, no content.
 
 See `org-roam-ql-preview-function' for NODE QUERY."
   (let* ((use-subtree-preview
@@ -380,19 +388,33 @@ See `org-roam-ql-preview-function' for NODE QUERY."
                 (save-excursion
                   (org-roam-end-of-meta-data t)
                   (point))))
-         (end (if use-subtree-preview
-                  (save-excursion
-                    (if full-file
-                        (point-max)
-                      (progn (when (org-id-get)
-                               (org-previous-visible-heading 1)
-                               (org-beginning-of-line))
-                             (org-end-of-subtree)
-                             (point))))
-                ;; what `org-roam-preview-default-function' does
-                (save-excursion
-                  (org-next-visible-heading 1)
-                  (point)))))
+         (end
+          (cond
+           ((and use-subtree-preview full-file only-title)
+            (em "only-title" (point) (buffer-file-name))
+            (save-excursion
+              (goto-char beg)
+              (org-end-of-line)
+              (point)))
+           ((and use-subtree-preview full-file)
+            (point-max))
+           ((and use-subtree-preview only-title)
+            (save-excursion
+              (goto-char beg)
+              (org-end-of-line)
+              (point)))
+           (use-subtree-preview
+            (progn (when (org-id-get)
+                     (org-previous-visible-heading 1)
+                     (org-beginning-of-line))
+                   (org-end-of-subtree)
+                   (point)))
+           (t
+            ;; what `org-roam-preview-default-function' does
+            (save-excursion
+              (org-next-visible-heading 1)
+              (point)))
+            )))
     (when (or (not amsha/org-roam-preview-filter-source-or-query)
               (and-let* ((boo (em "boo"))
                          (node-ids-in-region
