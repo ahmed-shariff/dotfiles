@@ -3780,14 +3780,17 @@ When TYPE is \"notes\", return previews for notes that reference nodes
 matching QUERY-STR.  Each result contains the referring node's file, title,
 Org level, TODO state, and preview content.
 
+When TYPE is \"notes-title-only\", return title only previews for
+notes that reference nodes matching QUERY-STR. Each result contains
+the referring node's file, title, Org level, TODO state, and preview
+content.
+
 QUERY-STR and FILTER-QUERY-STR are strings containing valid org-roam-ql query
 expressions.  FILTER-QUERY-STR may be nil or an empty string. If QUERY-STR is
 nil or an empty string it will load all nodes.
 
 The return value is a plain-text report containing the matching results."
   (lazy-require 'org-roam-ql)
-  (unless (member type '("nodes" "notes"))
-    (user-error "TYPE must be either \"nodes\" or \"notes\", got %S" type))
   (condition-case err
       (let* ((query (when (and query-str
                                (not (string-empty-p (string-trim query-str))))
@@ -3830,7 +3833,7 @@ The return value is a plain-text report containing the matching results."
                    nodes)
                 nodes)))
 
-            ("notes"
+            ((or "notes" (and "notes-title-only" title-only))
              (let ((seen-content (make-hash-table :test #'equal))
                    results)
                (dolist (backlink
@@ -3881,9 +3884,10 @@ The return value is a plain-text report containing the matching results."
                                                            (line-number-at-pos)))))
                                     (let ((preview
                                            (funcall
-                                            org-roam-ql-preview-function
+                                            #'org-roam-subtree-aware-preview-function
                                             source-node
-                                            query)))
+                                            query
+                                            title-only)))
                                       (dolist
                                           (fn
                                            org-roam-ql-preview-postprocess-functions)
@@ -3903,7 +3907,9 @@ The return value is a plain-text report containing the matching results."
                                  "\n- level: " (number-to-string (org-roam-node-level source-node))
                                  "\n- state: " (if-let* ((state (org-roam-node-todo source-node)))
                                                    state "nil")
-                                 "\n- content: \n" content)))))))))
+                                 "\n- content: \n" content))))))))
+            (other
+             (error "TYPE must be either \"nodes\" or \"notes\", got %S" other)))
           (insert "\n------------")
           (buffer-string)))
     (error (format "Failed to execulte - error %s" err))))
@@ -4282,7 +4288,7 @@ demonstrate something to the user."
  :description
  "Query the user's org-roam database which includes user notes, project tasks and previous chat sessions.
 
-TYPE must be either \"nodes\" or \"notes\".
+TYPE must be either \"nodes\", \"notes\" or \"notes-title-only\".
 
 For \"nodes\", return nodes matching QUERY. Each result includes:
 - file: the node's file name
@@ -4290,9 +4296,11 @@ For \"nodes\", return nodes matching QUERY. Each result includes:
 - level: the Org heading level, where 0 is a file node
 - state: the TODO state, if any
 
-For \"notes\", return previews for notes that reference nodes matching
-QUERY. Each result includes the referring note's file, title, Org level,
-TODO state, and rendered preview content.
+For \"notes\" and \"notes-title-only\", return previews for notes that
+reference nodes matching QUERY. Each result includes the referring
+note's file, title, Org level, TODO state, and rendered preview
+content. With \"notes-title-only\", the returned preview only contains
+the titles of the notes.
 
 QUERY and FILTER_QUERY are strings containing valid query
 expressions. FILTER_QUERY is optional. When provided, it filters the
@@ -4332,14 +4340,14 @@ Examples:
  \"(dailies-range \\\"-3w\\\")\")
 
 The return value is a plain-text report containing the matching results."
- :guideline "- Use `org-database` when you want to gather notes and previous chat sessions with user.\n- NEVER edit user's org-database under ANY circumstance. If there is somthing that needs change, bring it to the users attention. The only exception to this if the user explicitly asks to edit a file inside the org-database."
+ :guideline "- Use `org-database` when you want to gather notes and previous chat sessions with user.\n- NEVER edit user's org-database under ANY circumstance. If there is somthing that needs change, bring it to the users attention. The only exception to this if the user explicitly asks to edit a file inside the org-database.\n- Use \"notes-title-only\" to get an overview of related notes then use \"notes\" to get more detailed preview with a more focused query."
  :snippet "Get notes and session info from users org-database."
  :args
  '((:name "type"
           :type string
           :description
-          "The type of data to return. Must be either \"nodes\" or \"notes\"."
-          :enum ["nodes" "notes"])
+          "The type of data to return. Must be either \"nodes\", \"notes\" or \"notes-title-only\"."
+          :enum ["nodes" "notes" "notes-title-only"])
    (:name "query"
           :type string
           :description
