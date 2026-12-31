@@ -793,6 +793,29 @@ If prefix arg used, search whole db."
             (call-interactively oldfn 'record-flag)
           (apply oldfn rest))))))
 
+(defvar-local okm-current-project-node-query nil)
+
+(put 'okm-current-project-node-query 'safe-local-variable
+     (lambda (query)
+       (equal 'title (car-safe query))))
+
+(defun amsha/okm-get-active-project-nodes ()
+  "Return nodes that `okm-current-project-node-query' resolve to."
+  (hack-dir-local-variables-non-file-buffer)
+  (org-roam-ql-nodes okm-current-project-node-query))
+
+(defun amsha/okm-set-project-node (&optional project node)
+  "Sets `okm-current-project-node-query' for PROJECT by getting the node-id of NODE."
+  (interactive)
+  (let ((default-directory (or project
+                               (amsha/projectile-root-no-home)))
+        (node (or node
+                  (org-roam-node-read))))
+    (save-selected-window
+      (add-dir-local-variable 'nil 'okm-current-project-node-query `(title ,(org-roam-node-title node) t))
+      (save-buffer)
+      (kill-buffer))))
+
 ;;; org-roam-ql expansions and stuff ************************************************
 (org-roam-ql-defexpansion 'backlink-to-recursive
   "Recursive backlinks (heading, backlink & refs)"
@@ -917,6 +940,7 @@ If prefix arg used, search whole db."
                                                 (string< (cdr (assoc "KEY_ORDER" (org-roam-node-properties el2)))
                                                          (cdr (assoc "KEY_ORDER" (org-roam-node-properties el1))))))
 
+(org-roam-ql-add-saved-query 'active-project-nodes "Active project nodes." #'amsha/okm-get-active-project-nodes)
 (org-roam-ql-add-saved-query 'rp "Research papers" '(file "research_papers"))
 (org-roam-ql-add-saved-query 'nrp "not Research papers" '([:select id :from nodes :where (not (like file $s1))] "%research_papers%"))
 (org-roam-ql-add-saved-query 'pe "People" '(file "People.org"))
