@@ -609,10 +609,7 @@ Otherwise, add ELEM as the last element."
             :face     'consult-file
             :history  'file-name-history
             :state    #'consult--file-preview
-            :enabled  (lambda ()
-                        (and-let* ((root (projectile-project-root))
-                                   (not (equal (file-truename root)
-                                               (file-truename "~/"))))))
+            :enabled  #'amsha/projectile-root-no-home
             :action
             (lambda (file)
               (insert

@@ -2733,8 +2733,14 @@ Used with atomic-chrome."
             (projectile-completing-read
              "Switch to project: " projects
              :action (lambda (project)
-                       (setq default-directory project))))))))
+                       (setq default-directory project)))))))
 
+  (defun amsha/projectile-root-no-home (&optional dir)
+    "`projectile-project-root' but no the home dir."
+    (and-let* ((root (projectile-project-root dir))
+               (_ (not (equal (file-truename root)
+                           (file-truename "~/")))))
+      root)))
 
 ;;consult-projectile****************************************************************************
 (use-package consult-projectile
