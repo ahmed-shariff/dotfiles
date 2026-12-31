@@ -4314,6 +4314,7 @@ Valid query forms include:
 - (and exp1 exp2 ...)
 - (or exp1 exp2 ...)
 - (not exp)
+- Any user or project specified queries.
 
 Date values for dailies-range use Org date prompts, such as
 \"-2d\", \"+1m\", \"today\", \"tomorrow\", or \"<2025-01-01 Wed>\".
@@ -4423,7 +4424,26 @@ Writing patterns to follow:\n%s"
            "~/.emacs.d/customFiles/agents/--unslop.md")))
 
 (gptel-make-preset 'amsha/org-database-tool
-  :tools '(:append (("okm" "org-database"))))
+  :tools '(:append (("okm" "org-database")))
+  :system
+  (amsha/gptel-preset-system-transform (sys)
+    (lazy-require 'gptel-agent)
+    (lazy-require 'org-roam-ql)
+    ;; FIXME: Can this be done without this hack?
+    (hack-dir-local-variables-non-file-buffer)
+    (if okm-current-project-node-query
+        (cons
+         (with-temp-buffer
+           (insert (car sys))
+           (gptel-agent--expand-templates
+            (point-min)
+            `(("GUIDELINES" .
+               ,(concat
+                 "- Notes related to the project can be loaded with query \"active-project-nodes\". Don't load the notes yourself, ask a subagent to read notes and answer questions you have.\n"
+                 "{{GUIDELINES}}\n"))))
+           (buffer-string))
+         (cdr sys))
+      sys)))
 
 (gptel-make-preset 'amsha/agentmd-ctx
   :description "Add agents.md to context"
@@ -4478,13 +4498,13 @@ Writing patterns to follow:\n%s"
              (gptel-agent--expand-templates
               (point-min)
               `(("TOOLSLIST" .
-                 ,(if snippets
-                      (string-join (nreverse snippets) "\\\n")
-                    "None"))
+                 ,(when snippets
+                    (string-join (nreverse snippets) "\n")))
                 ("GUIDELINES" .
-                 ,(if guidelines
-                      (string-join (nreverse guidelines) "\\\n")
-                    "None"))))
+                 ,(when guidelines
+                    (string-join (nreverse guidelines)
+                                 ;; Allow others to add mode guidelines if needed.
+                                 "\n{{GUIDELINES}}\n")))))
              (buffer-string))
            (cdr sys))
         sys))))
